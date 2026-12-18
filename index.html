@@ -105,6 +105,19 @@ pre.sum{white-space:pre-wrap;word-break:break-word;margin:0;font:13.5px/1.5 var(
 .tabs div{display:flex;width:100%;max-width:560px;gap:6px}
 .tabs button{flex:1;border:0;background:transparent;border-radius:10px;padding:10px 4px;min-height:48px;font-weight:600;font-size:14px;color:var(--muted)}
 .tabs button[aria-current="page"]{background:var(--soft);color:var(--accent)}
+.tx{fill:var(--muted);font-size:10.5px;font-family:inherit}
+.gl{stroke:var(--line);stroke-width:1}
+.ln{fill:none;stroke:var(--c-think);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.ar{fill:var(--c-think);opacity:.14}
+.tg{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4}
+.trend{width:100%;height:auto;display:block}
+.wbars{display:flex;gap:6px;align-items:flex-end;height:152px;margin-top:6px}
+.wcol{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
+.wcol .st{display:flex;flex-direction:column;justify-content:flex-end;border-radius:4px;overflow:hidden}
+.wcol .st i{display:block}
+.wcol.part .st{opacity:.65}
+.wcol span{font-size:10.5px;color:var(--muted);text-align:center;height:14px;margin-top:4px;white-space:nowrap}
+.wcol .stub{height:3px;background:var(--other);border-radius:2px}
 @media (max-width:380px){.brow{grid-template-columns:100px 1fr 88px;font-size:13px}}
 </style>
 </head>
@@ -137,7 +150,17 @@ var CATS=[
   {id:'think',name:'Strategy and thinking',hint:'Roadmap, architecture, org design',v:'var(--c-think)'},
   {id:'admin',name:'Admin and email',hint:'Inbox, expenses, scheduling',v:'var(--c-admin)'}
 ];
-var CAT={};CATS.forEach(function(c){CAT[c.id]=c});
+var CAT={};CATS.forEach(function(c){CAT[c.id]=c;c.defName=c.name;c.defHint=c.hint});
+/* c.raw / c.rawHint are plain text (for summaries); c.name / c.hint are HTML-escaped (for the page). */
+function applyLabels(){
+  var L=(S&&S.labels)||{};
+  CATS.forEach(function(c){
+    var o=L[c.id]||{};
+    c.raw=(typeof o.name==='string'&&o.name.trim())?o.name.trim().slice(0,28):c.defName;
+    c.rawHint=(typeof o.hint==='string'&&o.hint.trim())?o.hint.trim().slice(0,44):c.defHint;
+    c.name=esc(c.raw);c.hint=esc(c.rawHint);
+  });
+}
 var EXPS=[
   'Two protected 45-minute thinking blocks, booked in the calendar',
   'First hour of the day for strategy, before Slack and email',
@@ -161,7 +184,7 @@ var fmtDay=function(t){return new Date(t).toLocaleDateString(undefined,{weekday:
 
 /* ---------- State ---------- */
 var KEY='wmtg.v1',storageOK=true;
-function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0}}
+function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0,labels:{}}}
 function loadState(){
   try{
     localStorage.setItem(KEY+'.t','1');localStorage.removeItem(KEY+'.t');
@@ -174,8 +197,8 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storage
 
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function demo(){
-  var r=rng(42),out=[],now=Date.now();
-  for(var i=0;i<9;i++){
+  var r=rng(7),out=[],now=Date.now();
+  for(var i=0;i<42;i++){
     var day=addDays(startOfDay(now),-i),dow=new Date(day).getDay();
     if(dow===0||dow===6)continue;
     var t=day+(7.5+r())*3600000,endDay=day+(17.5+r()*1.2)*3600000,lunch=false;
@@ -184,7 +207,7 @@ function demo(){
       if(!lunch&&h>=12.25){lunch=true;t+=45*60000;continue}
       var m=[15,30,30,45,60][Math.floor(r()*5)];
       if(t+m*60000>now)break;
-      var w={fire:(h>=9.5&&h<12.5)?38:22,machine:24,people:14,upward:10,think:(h<9||h>=17)?22:4,admin:h>=16?20:11};
+      var f=1-Math.floor(i/7)*0.13,w={fire:((h>=9.5&&h<12.5)?38:22)*(2-f),machine:24,people:14,upward:10,think:((h<9||h>=17)?22:4)*f,admin:h>=16?20:11};
       var tot=0;for(var k in w)tot+=w[k];
       var x=r()*tot,cat='admin';
       for(var k2 in w){x-=w[k2];if(x<=0){cat=k2;break}}
@@ -205,9 +228,10 @@ function demo(){
 
 var S=loadState();
 if(!S.seeded){S.entries=S.entries.concat(demo());S.seeded=true;save()}
+applyLabels();
 
 var hot=window.claude&&window.claude.hot;
-var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,expPick:0,confirm:null,msg:''};
+var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,expPick:0,confirm:null,msg:'',lmsg:''};
 
 /* ---------- Data access ---------- */
 function entriesIn(a,b){return S.entries.filter(function(e){return e.start>=a&&e.start<b}).sort(function(x,y){return x.start-y.start})}
@@ -250,21 +274,21 @@ function insights(s){
   var out=[];
   if(s.total<120){out.push('Log a few more days and patterns will start to show.');return out}
   var sp=s.byCat.think/s.total,ops=(s.byCat.fire+s.byCat.machine+s.byCat.admin)/s.total;
-  if(sp<.1)out.push('Strategy and thinking took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). That is the gap to work on.');
-  else if(sp<.25)out.push('Strategy and thinking took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). A start. Protecting it is the next step.');
-  else out.push('Strategy and thinking took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). That is well protected.');
-  out.push('Operational work (firefighting, running the machine, admin) took '+pct(ops)+'%.');
+  if(sp<.1)out.push(CAT.think.raw+' took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). That is the gap to work on.');
+  else if(sp<.25)out.push(CAT.think.raw+' took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). A start. Protecting it is the next step.');
+  else out.push(CAT.think.raw+' took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). That is well protected.');
+  out.push('Operational work ('+CAT.fire.raw+', '+CAT.machine.raw+', '+CAT.admin.raw+') took '+pct(ops)+'%.');
   if(s.byCat.think>0&&s.longThink<45)out.push('Your longest unbroken thinking block was '+fmtDur(s.longThink)+'. Deep thinking usually needs 45 to 90 minutes.');
   var fh=-1,fm=0,th=-1,tm=0;
   s.hour.forEach(function(x,h){if(x.f>fm){fm=x.f;fh=h}if(x.s>tm){tm=x.s;th=h}});
-  if(fh>=0&&fm>=30)out.push('Firefighting peaks around '+pad(fh)+':00.');
+  if(fh>=0&&fm>=30)out.push(CAT.fire.raw+' peaks around '+pad(fh)+':00.');
   if(th>=0&&tm>=20)out.push('Most of your thinking time lands around '+pad(th)+':00.');
   if(s.switches>=1)out.push('You changed activity about '+Math.round(s.switches)+' times a day.');
   if(s.tagged>=180)out.push(pct(s.deleg/s.tagged)+'% of the time you tagged was work that could be delegated.');
   var best=null,worst=null;
   CATS.forEach(function(c){var x=s.en[c.id];if(x.n<3)return;var a=x.sum/x.n;
     if(!best||a>best.a)best={c:c,a:a};if(!worst||a<worst.a)worst={c:c,a:a}});
-  if(best&&worst&&best.a>worst.a)out.push(best.c.name+' gives you the most energy. '+worst.c.name+' drains you most.');
+  if(best&&worst&&best.a>worst.a)out.push(best.c.raw+' gives you the most energy. '+worst.c.raw+' drains you most.');
   return out.slice(0,7);
 }
 
@@ -307,7 +331,7 @@ function viewLog(){
   h+='<section class="card"><h2>Today so far</h2>';
   if(s.total){
     h+=stackBar(s.byCat,s.total)+legend()+
-      '<p style="margin:12px 0 0"><span class="big">'+fmtDur(s.byCat.think)+'</span> <span class="lead">of strategy and thinking out of '+fmtDur(s.total)+' logged ('+pct(s.byCat.think/s.total)+'%)</span></p>';
+      '<p style="margin:12px 0 0"><span class="big">'+fmtDur(s.byCat.think)+'</span> <span class="lead">on '+CAT.think.name+', out of '+fmtDur(s.total)+' logged ('+pct(s.byCat.think/s.total)+'%)</span></p>';
   }else h+='<p class="lead">Your first tap above starts the picture.</p>';
   h+='</section>';
   return h;
@@ -352,11 +376,11 @@ function hoursChart(s){
   var sc=function(v){return v>0?Math.max(2,Math.round(v/max*H)):0};
   var cols=hs.map(function(x){
     var d=s.hour[x],ot=Math.max(0,d.t-d.s-d.f);
-    return '<div class="hcol" title="'+pad(x)+':00. Strategy '+Math.round(d.s)+'m, firefighting '+Math.round(d.f)+'m, other '+Math.round(ot)+'m"><div class="stack">'+
+    return '<div class="hcol" title="'+pad(x)+':00. '+CAT.think.name+' '+Math.round(d.s)+'m, '+CAT.fire.name+' '+Math.round(d.f)+'m, other '+Math.round(ot)+'m"><div class="stack">'+
       '<i style="height:'+sc(ot)+'px;background:var(--other)"></i><i style="height:'+sc(d.f)+'px;background:var(--c-fire)"></i><i style="height:'+sc(d.s)+'px;background:var(--c-think)"></i></div><span>'+(x%2===0?pad(x):'')+'</span></div>';
   }).join('');
   return '<div class="hours" role="img" aria-label="Minutes logged per hour of the day, split into strategy, firefighting and other">'+cols+'</div>'+
-    '<div class="legend"><span><span class="dot" style="--c:var(--c-think)"></span>Strategy and thinking</span><span><span class="dot" style="--c:var(--c-fire)"></span>Firefighting</span><span><span class="dot" style="--c:var(--other)"></span>Everything else</span></div>';
+    '<div class="legend"><span><span class="dot" style="--c:var(--c-think)"></span>'+CAT.think.name+'</span><span><span class="dot" style="--c:var(--c-fire)"></span>'+CAT.fire.name+'</span><span><span class="dot" style="--c:var(--other)"></span>Everything else</span></div>';
 }
 
 function experimentCard(){
@@ -384,12 +408,67 @@ function experimentCard(){
   return h+'</section>';
 }
 
+function weeklyData(n){
+  var ws=weekStart(Date.now()),out=[];
+  for(var k=n-1;k>=0;k--){
+    var a=addDays(ws,-7*k),s=stats(entriesIn(a,addDays(a,7)));
+    out.push({start:a,s:s,total:s.total,ok:s.total>=120,partial:k===0});
+  }
+  return out;
+}
+function shortDate(t){return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
+function trendCard(){
+  var wk=weeklyData(8),n=wk.length,have=wk.filter(function(w){return w.ok});
+  var h='<section class="card"><h2>Trends</h2>';
+  if(!have.length)return h+'<p class="lead">Log a few days and the weekly trends will appear here.</p></section>';
+  var lab=function(i){return i===n-1?'Now':shortDate(wk[i].start)};
+  // typical logged week, used to express the experiment target as a share
+  var full=have.filter(function(w){return !w.partial}).map(function(w){return w.total}).sort(function(a,b){return a-b});
+  var typical=full.length?full[Math.floor(full.length/2)]:have[have.length-1].total;
+  var ex=curExp(weekStart(Date.now())),tp=ex?ex.target/typical*100:null;
+  // line chart: thinking-time share per week
+  var W=340,H=172,L=34,R=14,T=16,B=26,pw=W-L-R,ph=H-T-B;
+  var vals=wk.map(function(w){return w.ok?w.s.byCat.think/w.total*100:null});
+  var maxV=Math.max.apply(null,[10].concat(vals.filter(function(v){return v!==null})).concat(tp?[tp]:[]));
+  var yMax=Math.ceil(maxV/10)*10,X=function(i){return L+pw*i/(n-1)},Y=function(v){return T+ph*(1-v/yMax)};
+  var g='',i;
+  [0,yMax/2,yMax].forEach(function(v){g+='<line class="gl" x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"></line><text class="tx" x="'+(L-6)+'" y="'+(Y(v)+3.5)+'" text-anchor="end">'+Math.round(v)+'%</text>'});
+  for(i=1;i<n;i+=2)g+='<text class="tx" x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">'+lab(i)+'</text>';
+  var runs=[],cur=[];
+  vals.forEach(function(v,idx){if(v===null){if(cur.length)runs.push(cur);cur=[]}else cur.push([X(idx),Y(v)])});
+  if(cur.length)runs.push(cur);
+  runs.forEach(function(r){
+    if(r.length<2)return;
+    var d=r.map(function(p,k){return (k?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ');
+    g+='<path class="ar" d="'+d+' L'+r[r.length-1][0].toFixed(1)+' '+Y(0)+' L'+r[0][0].toFixed(1)+' '+Y(0)+' Z"></path><path class="ln" d="'+d+'"></path>';
+  });
+  if(tp)g+='<line class="tg" x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(tp)+'" y2="'+Y(tp)+'"></line><text class="tx" x="'+(W-R)+'" y="'+(Y(tp)-5)+'" text-anchor="end">Target</text>';
+  var lastIdx=-1;
+  vals.forEach(function(v,idx){
+    if(v===null)return;lastIdx=idx;
+    g+='<circle cx="'+X(idx)+'" cy="'+Y(v)+'" r="3.5" style="fill:'+(wk[idx].partial?'var(--card)':'var(--c-think)')+';stroke:var(--c-think);stroke-width:2"><title>Week of '+shortDate(wk[idx].start)+': '+Math.round(v)+'%'+(wk[idx].partial?' so far':'')+'</title></circle>';
+  });
+  if(lastIdx>=0)g+='<text class="tx" style="font-weight:600;fill:var(--ink)" x="'+Math.min(X(lastIdx),W-R-8)+'" y="'+(Y(vals[lastIdx])-9)+'" text-anchor="middle">'+Math.round(vals[lastIdx])+'%</text>';
+  var first=have[0],last=have[have.length-1],fv=Math.round(first.s.byCat.think/first.total*100),lv=Math.round(last.s.byCat.think/last.total*100);
+  h+='<h3>'+CAT.think.name+' as a share of logged time, by week</h3>'+
+    '<svg class="trend" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(CAT.think.raw)+' share by week, from '+fv+'% to '+lv+'%">'+g+'</svg>'+
+    '<p class="lead" style="margin-top:4px">'+(tp?'Dashed line: this week\'s experiment target, shown as a share of a typical logged week. ':'')+'The hollow point is this week so far. Weeks with under 2 hours logged are left out.</p>';
+  // stacked bars: weekly mix
+  var order=['admin','machine','people','upward','fire','think'],BH=130;
+  h+='<h3 style="margin-top:18px">How the mix shifts, by week</h3><div class="wbars" role="img" aria-label="Weekly mix of time by category">'+wk.map(function(w,idx){
+    var tip=w.ok?CATS.map(function(c){return c.raw+' '+pct(w.s.byCat[c.id]/w.total)+'%'}).join(', '):'Not enough logged';
+    var inner=w.ok?order.map(function(id){var m=w.s.byCat[id];return m?'<i style="height:'+Math.max(1,m/w.total*BH)+'px;background:'+CAT[id].v+'"></i>':''}).join(''):'<i class="stub"></i>';
+    return '<div class="wcol'+(w.partial?' part':'')+'" title="'+esc('Week of '+shortDate(w.start)+'. '+tip)+'"><div class="st">'+inner+'</div><span>'+(idx%2===1?lab(idx):'')+'</span></div>';
+  }).join('')+'</div>'+legend();
+  return h+'</section>';
+}
+
 function viewPatterns(){
   var b=rangeBounds(ui.range),es=entriesIn(b[0],b[1]),s=stats(es);
   var h='<section class="card"><div class="chips">'+['week','last','four'].map(function(r){return '<button class="chip" data-act="range" data-v="'+r+'" aria-pressed="'+(ui.range===r)+'">'+RANGE_LABEL[r]+'</button>'}).join('')+'</div></section>';
-  if(!s.total){return h+'<section class="card"><p class="lead">Nothing logged in this period yet.</p></section>'+experimentCard()}
+  if(!s.total){return h+'<section class="card"><p class="lead">Nothing logged in this period yet.</p></section>'+trendCard()+experimentCard()}
   h+='<div class="tiles">'+
-    '<div class="tile think"><span class="big">'+pct(s.byCat.think/s.total)+'%</span><small>Strategy and thinking ('+fmtDur(s.byCat.think)+')</small></div>'+
+    '<div class="tile think"><span class="big">'+pct(s.byCat.think/s.total)+'%</span><small>'+CAT.think.name+' ('+fmtDur(s.byCat.think)+')</small></div>'+
     '<div class="tile"><span class="big">'+fmtDur(s.total)+'</span><small>Logged across '+s.count+' blocks</small></div>'+
     '<div class="tile"><span class="big">'+(s.longThink?fmtDur(s.longThink):'None')+'</span><small>Longest unbroken thinking block</small></div>'+
     '<div class="tile"><span class="big">'+(s.tagged>=60?pct(s.deleg/s.tagged)+'%':'n/a')+'</span><small>Of tagged time could be delegated</small></div></div>';
@@ -397,6 +476,7 @@ function viewPatterns(){
   h+='<section class="card"><h2>Where the time went</h2>'+CATS.map(function(c){
     var m=s.byCat[c.id];return '<div class="brow"><span><span class="dot" style="--c:'+c.v+'"></span>'+c.name+'</span><span class="track"><i style="width:'+(m/s.total*100)+'%;background:'+c.v+'"></i></span><em>'+pct(m/s.total)+'% · '+fmtDur(m)+'</em></div>';
   }).join('')+'</section>';
+  h+=trendCard();
   h+='<section class="card"><h2>When thinking time gets squeezed</h2><p class="lead">Minutes logged in each hour of the day.</p>'+hoursChart(s)+'</section>';
   var rows=CATS.filter(function(c){return s.en[c.id].n>=2}).map(function(c){
     var a=s.en[c.id].sum/s.en[c.id].n,w=a>.34?'Energises':(a<-.34?'Drains':'Neutral');
@@ -414,8 +494,10 @@ function summaryText(){
   var t=[];
   t.push('Where my time goes. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
   t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');
-  t.push('Mix: '+CATS.map(function(c){return c.name+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
-  t.push('Strategy and thinking: '+pct(s.byCat.think/s.total)+'% ('+fmtDur(s.byCat.think)+'). Longest unbroken block: '+(s.longThink?fmtDur(s.longThink):'none')+'.');
+  t.push('Mix: '+CATS.map(function(c){return c.raw+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
+  t.push(CAT.think.raw+': '+pct(s.byCat.think/s.total)+'% ('+fmtDur(s.byCat.think)+'). Longest unbroken block: '+(s.longThink?fmtDur(s.longThink):'none')+'.');
+  var tw=weeklyData(6).filter(function(w){return w.ok});
+  if(tw.length>=2)t.push(CAT.think.raw+' share by week, oldest to newest: '+tw.map(function(w){return pct(w.s.byCat.think/w.total)+'%'+(w.partial?' (so far)':'')}).join(', ')+'.');
   if(s.tagged>=60)t.push('Of tagged time, '+pct(s.deleg/s.tagged)+'% could be delegated.');
   t.push('');t.push('What I notice:');
   insights(s).forEach(function(i){t.push('- '+i)});
@@ -432,6 +514,14 @@ function viewShare(){
   var h='<section class="card"><div class="chips">'+['week','last','four'].map(function(r){return '<button class="chip" data-act="range" data-v="'+r+'" aria-pressed="'+(ui.range===r)+'">'+RANGE_LABEL[r]+'</button>'}).join('')+'</div></section>';
   h+='<section class="card"><h2>Summary to bring to a session</h2><p class="lead" style="margin-bottom:10px">You choose what leaves this device. Copy it and send it yourself.</p><pre class="sum" id="sum">'+esc(summaryText())+'</pre>'+
     '<div class="actions"><button class="primary" data-act="copysum" id="copysum">Copy summary</button></div></section>';
+  h+='<section class="card"><h2>Block labels</h2><p class="lead">Rename the six blocks in your own words. Past entries keep their data and show the new names. The one marked as thinking time is what the app measures, whatever you call it.</p>'+
+    CATS.map(function(c){
+      return '<div class="field"><span class="lab"><span class="dot" style="--c:'+c.v+'"></span>'+esc(c.defName)+(c.id==='think'?' (measured as thinking time)':'')+'</span>'+
+        '<input id="lab-name-'+c.id+'" type="text" maxlength="28" value="'+esc(c.raw)+'" aria-label="Name for '+esc(c.defName)+'">'+
+        '<input id="lab-hint-'+c.id+'" type="text" maxlength="44" value="'+esc(c.rawHint)+'" aria-label="Description for '+esc(c.defName)+'"></div>';
+    }).join('')+
+    '<div class="actions"><button class="primary" data-act="savelabels">Save labels</button><button class="ghost" data-act="resetlabels">Reset to defaults</button></div>'+
+    (ui.lmsg?'<p class="lead" style="margin-top:10px" role="status">'+esc(ui.lmsg)+'</p>':'')+'</section>';
   h+='<section class="card"><h2>Backup and restore</h2><p class="lead">Everything lives in this browser only. Copy a backup now and then, and paste it back to restore on another device.</p>'+
     '<div class="actions"><button class="ghost" data-act="copybackup" id="copybackup">Copy backup</button></div>'+
     '<div class="field"><label class="lab" for="restore-box">Paste a backup here</label><textarea id="restore-box" rows="3" placeholder="Paste the copied backup"></textarea></div>'+
@@ -482,7 +572,7 @@ function copyText(text,btn,done){
 function act(a,d,btn){
   var j,ws,x;
   switch(a){
-    case 'tab':ui.tab=d.tab;ui.editId=null;ui.confirm=null;ui.msg='';render();window.scrollTo(0,0);break;
+    case 'tab':ui.tab=d.tab;ui.editId=null;ui.confirm=null;ui.msg='';ui.lmsg='';render();window.scrollTo(0,0);break;
     case 'cat':logNow(d.v);break;
     case 'len':
       var m=+d.v;S.lastMins=m;j=S.entries.find(function(e){return e.id===ui.justId});
@@ -508,15 +598,23 @@ function act(a,d,btn){
       S.experiments.push({week:ws,text:text,target:+document.getElementById('exp-target').value||90,note:''});
       save();render();break;
     case 'changeexp':ws=weekStart(Date.now());S.experiments=S.experiments.filter(function(e){return e.week!==ws});save();render();break;
+    case 'savelabels':
+      S.labels={};
+      CATS.forEach(function(c){
+        var n=document.getElementById('lab-name-'+c.id).value.trim().slice(0,28),h2=document.getElementById('lab-hint-'+c.id).value.trim().slice(0,44);
+        if((n&&n!==c.defName)||(h2&&h2!==c.defHint))S.labels[c.id]={name:n||c.defName,hint:h2||c.defHint};
+      });
+      save();applyLabels();ui.lmsg='Labels saved.';render();break;
+    case 'resetlabels':S.labels={};save();applyLabels();ui.lmsg='Back to the default labels.';render();break;
     case 'copysum':copyText(summaryText(),btn,'Copied');break;
     case 'copybackup':S.lastBackup=Date.now();save();copyText(JSON.stringify(S),btn,'Backup copied');renderBanner();break;
     case 'restore':
-      if(ui.confirm!=='restore'){ui.confirm='restore';render();break}
+      if(ui.confirm!=='restore'){ui.confirm='restore';btn.textContent='Tap again to replace everything';break}
       doRestore();break;
     case 'cleardemo':S.entries=S.entries.filter(function(e){return !e.demo});save();ui.justId=null;render();break;
     case 'wipe':
       if(ui.confirm!=='wipe'){ui.confirm='wipe';render();break}
-      S=blank();S.seeded=true;save();ui.confirm=null;ui.msg='All data deleted.';render();break;
+      S=blank();S.seeded=true;save();applyLabels();ui.confirm=null;ui.msg='All data deleted.';render();break;
   }
 }
 
@@ -541,8 +639,8 @@ function doRestore(){
     var ok=o.entries.filter(function(e){return e&&typeof e.start==='number'&&typeof e.mins==='number'&&CAT[e.cat]}).map(function(e){
       return {id:e.id||uid(),start:e.start,mins:e.mins,cat:e.cat,mine:e.mine||null,energy:(e.energy===undefined?null:e.energy),demo:e.demo||undefined};
     });
-    S=Object.assign(blank(),o,{entries:ok,seeded:true,experiments:Array.isArray(o.experiments)?o.experiments:[]});
-    save();ui.msg='Restored '+ok.length+' blocks.';
+    S=Object.assign(blank(),o,{entries:ok,seeded:true,experiments:Array.isArray(o.experiments)?o.experiments:[],labels:(o.labels&&typeof o.labels==='object')?o.labels:{}});
+    applyLabels();save();ui.msg='Restored '+ok.length+' blocks.';
   }catch(e){ui.msg='That does not look like a backup. Copy it again and paste the whole thing.'}
   render();
 }
