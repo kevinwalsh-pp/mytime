@@ -1,5 +1,5 @@
 /* Offline support. To push an update to installed copies, change VERSION and redeploy. */
-const VERSION = 'wmtg-v3';
+const VERSION = 'wmtg-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

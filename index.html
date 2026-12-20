@@ -184,7 +184,7 @@ var fmtDay=function(t){return new Date(t).toLocaleDateString(undefined,{weekday:
 
 /* ---------- State ---------- */
 var KEY='wmtg.v1',storageOK=true;
-function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0,labels:{}}}
+function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0,labels:{},discuss:''}}
 function loadState(){
   try{
     localStorage.setItem(KEY+'.t','1');localStorage.removeItem(KEY+'.t');
@@ -493,6 +493,8 @@ function summaryText(){
   if(!s.total)return 'Nothing logged in this period yet.';
   var t=[];
   t.push('For my next coaching session');
+  var d=(S.discuss||'').trim();
+  if(d){t.push('One thing I want to discuss: '+d);t.push('')}
   t.push('Where my time goes. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
   t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');
   t.push('Mix: '+CATS.map(function(c){return c.raw+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
@@ -513,7 +515,8 @@ function summaryText(){
 
 function viewShare(){
   var h='<section class="card"><div class="chips">'+['week','last','four'].map(function(r){return '<button class="chip" data-act="range" data-v="'+r+'" aria-pressed="'+(ui.range===r)+'">'+RANGE_LABEL[r]+'</button>'}).join('')+'</div></section>';
-  h+='<section class="card"><h2>Summary to bring to your next coaching session</h2><p class="lead" style="margin-bottom:10px">You choose what leaves this device. Copy it and send it yourself.</p><pre class="sum" id="sum">'+esc(summaryText())+'</pre>'+
+  h+='<section class="card"><h2>Summary to bring to your next coaching session</h2><p class="lead" style="margin-bottom:10px">You choose what leaves this device. Copy it and send it yourself.</p>'+
+    '<div class="field" style="margin:0 0 12px"><label class="lab" for="discuss">One thing I want to discuss</label><textarea id="discuss" rows="2" maxlength="300" placeholder="Optional. Added to the top of the summary">'+esc(S.discuss||'')+'</textarea></div><pre class="sum" id="sum">'+esc(summaryText())+'</pre>'+
     '<div class="actions"><button class="primary" data-act="copysum" id="copysum">Copy summary</button></div></section>';
   h+='<section class="card"><h2>Block labels</h2><p class="lead">Rename the six blocks in your own words. Past entries keep their data and show the new names. The one marked as thinking time is what the app measures, whatever you call it.</p>'+
     CATS.map(function(c){
@@ -653,6 +656,10 @@ document.addEventListener('click',function(ev){
 document.addEventListener('input',function(ev){
   if(ev.target.id==='exp-note'){
     var x=curExp(weekStart(Date.now()));if(x){x.note=ev.target.value;save()}
+  }
+  if(ev.target.id==='discuss'){
+    S.discuss=ev.target.value;save();
+    var sum=document.getElementById('sum');if(sum)sum.textContent=summaryText();
   }
   if(ev.target.id==='exp-custom'&&ev.target.value)ui.expPick=-1;
 });
