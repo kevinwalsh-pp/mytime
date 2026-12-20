@@ -1,6 +1,6 @@
 {
-  "name": "Where my time goes",
-  "short_name": "My time",
+  "name": "My Time",
+  "short_name": "My Time",
   "description": "Log where your time goes and spot the patterns.",
   "start_url": "./index.html",
   "scope": "./",

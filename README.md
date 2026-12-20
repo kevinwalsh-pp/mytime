@@ -1,4 +1,4 @@
-# Where my time goes (installable web app)
+# My Time (installable web app)
 
 ## Files
 - index.html: the app (all code in one file)

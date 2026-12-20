@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#1f7a73">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="My time">
+<meta name="apple-mobile-web-app-title" content="My Time">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<title>Where my time goes</title>
+<title>My Time</title>
 <meta name="claude:search" content="A phone-friendly time log for busy engineering leaders. Tap what the last block of time went to, then see weekly patterns: how much went to firefighting versus strategy, when thinking time gets squeezed out, what could be delegated, and one experiment to try next week. Works like a lightweight time tracker or reflection journal and keeps data in the browser.">
 <style>
 /* Layout idea: one narrow column, big tap targets on top, quiet charts below. Teal marks thinking time everywhere. */
@@ -124,7 +124,7 @@ pre.sum{white-space:pre-wrap;word-break:break-word;margin:0;font:13.5px/1.5 var(
 <body>
 <div class="app">
   <header>
-    <h1>Where my time goes</h1>
+    <h1>My Time</h1>
     <p id="sub"></p>
   </header>
   <div id="banner"></div>
@@ -491,11 +491,15 @@ function summaryText(){
   var b=rangeBounds(ui.range),es=entriesIn(b[0],b[1]),s=stats(es);
   var isDemo=es.some(function(e){return e.demo});
   if(!s.total)return 'Nothing logged in this period yet.';
+  if(ui.range==='four'){
+    var first=Math.min.apply(null,S.entries.map(function(e){return e.start})),ready=addDays(startOfDay(first),28);
+    if(Date.now()<ready)return 'Your 4-week summary appears once you have been logging for 4 weeks, from '+fmtDay(ready)+'.';
+  }
   var t=[];
   t.push('For my next coaching session');
   var d=(S.discuss||'').trim();
   if(d){t.push('One thing I want to discuss: '+d);t.push('')}
-  t.push('Where my time goes. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
+  t.push('My Time. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
   t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');
   t.push('Mix: '+CATS.map(function(c){return c.raw+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
   t.push(CAT.think.raw+': '+pct(s.byCat.think/s.total)+'% ('+fmtDur(s.byCat.think)+'). Longest unbroken block: '+(s.longThink?fmtDur(s.longThink):'none')+'.');
