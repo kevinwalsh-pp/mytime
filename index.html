@@ -231,7 +231,7 @@ if(!S.seeded){S.entries=S.entries.concat(demo());S.seeded=true;save()}
 applyLabels();
 
 var hot=window.claude&&window.claude.hot;
-var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,expPick:0,confirm:null,msg:'',lmsg:''};
+var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,expPick:0,confirm:null,msg:'',lmsg:'',backupText:''};
 
 /* ---------- Data access ---------- */
 function entriesIn(a,b){return S.entries.filter(function(e){return e.start>=a&&e.start<b}).sort(function(x,y){return x.start-y.start})}
@@ -531,7 +531,9 @@ function viewShare(){
     '<div class="actions"><button class="primary" data-act="savelabels">Save labels</button><button class="ghost" data-act="resetlabels">Reset to defaults</button></div>'+
     (ui.lmsg?'<p class="lead" style="margin-top:10px" role="status">'+esc(ui.lmsg)+'</p>':'')+'</section>';
   h+='<section class="card"><h2>Backup and restore</h2><p class="lead">Everything lives in this browser only. Copy a backup now and then, and paste it back to restore on another device.</p>'+
-    '<div class="actions"><button class="ghost" data-act="copybackup" id="copybackup">Copy backup</button></div>'+
+    '<div class="actions"><button class="ghost" data-act="copybackup" id="copybackup">Copy backup</button><button class="ghost" data-act="savebackup" id="savebackup">Save as file</button></div>'+
+    (ui.backupText?'<div class="field"><label class="lab" for="backup-text">Your backup. Select all and copy.</label><textarea id="backup-text" rows="4" readonly>'+esc(ui.backupText)+'</textarea></div>':'')+
+    '<div class="field"><label class="lab" for="restore-file">Restore from a backup file</label><input id="restore-file" type="file" accept=".json,application/json,text/plain"></div>'+
     '<div class="field"><label class="lab" for="restore-box">Paste a backup here</label><textarea id="restore-box" rows="3" placeholder="Paste the copied backup"></textarea></div>'+
     '<div class="actions"><button class="ghost" data-act="restore">'+(ui.confirm==='restore'?'Tap again to replace everything':'Restore from backup')+'</button></div>'+
     (ui.msg?'<p class="lead" style="margin-top:10px" role="status">'+esc(ui.msg)+'</p>':'')+'</section>';
@@ -570,17 +572,36 @@ function logNow(cat){
   var e={id:uid(),start:start,mins:mins,cat:cat,mine:null,energy:null};
   S.entries.push(e);ui.justId=e.id;save();render();
 }
-function copyText(text,btn,done){
+function copyText(text,btn,done,onFail,onOk){
   var orig=btn.textContent;
-  var ok=function(){btn.textContent=done;setTimeout(function(){btn.textContent=orig},1800)};
-  var fail=function(){btn.textContent='Select the text and copy it';setTimeout(function(){btn.textContent=orig},2600)};
+  var ok=function(){btn.textContent=done;if(onOk)onOk();setTimeout(function(){btn.textContent=orig},1800)};
+  var fail=function(){
+    if(onFail){onFail();return}
+    btn.textContent='Select the text and copy it';setTimeout(function(){btn.textContent=orig},2600);
+  };
   try{navigator.clipboard.writeText(text).then(ok,fail)}catch(e){fail()}
+}
+function showBackupText(){
+  ui.backupText=JSON.stringify(S);ui.lmsg='';ui.msg='Copying was blocked. Select the text below and copy it, or use Save as file.';
+  render();
+  var t=document.getElementById('backup-text');if(t){t.focus();t.select()}
+}
+function saveBackupFile(btn){
+  var orig=btn.textContent;
+  try{
+    var d=new Date(),name='my-time-backup-'+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.json';
+    var blob=new Blob([JSON.stringify(S)],{type:'application/json'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+    S.lastBackup=Date.now();save();renderBanner();
+    btn.textContent='Check your downloads';setTimeout(function(){btn.textContent=orig},2500);
+  }catch(e){showBackupText()}
 }
 
 function act(a,d,btn){
   var j,ws,x;
   switch(a){
-    case 'tab':ui.tab=d.tab;ui.editId=null;ui.confirm=null;ui.msg='';ui.lmsg='';render();window.scrollTo(0,0);break;
+    case 'tab':ui.tab=d.tab;ui.editId=null;ui.confirm=null;ui.msg='';ui.lmsg='';ui.backupText='';render();window.scrollTo(0,0);break;
     case 'cat':logNow(d.v);break;
     case 'len':
       var m=+d.v;S.lastMins=m;j=S.entries.find(function(e){return e.id===ui.justId});
@@ -615,7 +636,8 @@ function act(a,d,btn){
       save();applyLabels();ui.lmsg='Labels saved.';render();break;
     case 'resetlabels':S.labels={};save();applyLabels();ui.lmsg='Back to the default labels.';render();break;
     case 'copysum':copyText(summaryText(),btn,'Copied');break;
-    case 'copybackup':S.lastBackup=Date.now();save();copyText(JSON.stringify(S),btn,'Backup copied');renderBanner();break;
+    case 'copybackup':copyText(JSON.stringify(S),btn,'Backup copied',showBackupText,function(){S.lastBackup=Date.now();save();renderBanner()});break;
+    case 'savebackup':saveBackupFile(btn);break;
     case 'restore':
       if(ui.confirm!=='restore'){ui.confirm='restore';btn.textContent='Tap again to replace everything';break}
       doRestore();break;
@@ -656,6 +678,13 @@ function doRestore(){
 document.addEventListener('click',function(ev){
   var b=ev.target.closest('[data-act]');if(!b||b.disabled)return;
   act(b.dataset.act,b.dataset,b);
+});
+document.addEventListener('change',function(ev){
+  if(ev.target.id==='restore-file'&&ev.target.files&&ev.target.files[0]){
+    var r=new FileReader();
+    r.onload=function(){var b=document.getElementById('restore-box');if(b)b.value=String(r.result||'')};
+    r.readAsText(ev.target.files[0]);
+  }
 });
 document.addEventListener('input',function(ev){
   if(ev.target.id==='exp-note'){
