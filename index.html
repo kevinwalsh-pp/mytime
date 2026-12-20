@@ -492,6 +492,7 @@ function summaryText(){
   var isDemo=es.some(function(e){return e.demo});
   if(!s.total)return 'Nothing logged in this period yet.';
   var t=[];
+  t.push('For my next coaching session');
   t.push('Where my time goes. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
   t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');
   t.push('Mix: '+CATS.map(function(c){return c.raw+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
