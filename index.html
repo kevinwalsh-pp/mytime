@@ -98,7 +98,7 @@ main{display:flex;flex-direction:column;gap:14px;margin-top:16px}
 .daynav button{border:1px solid var(--line2);background:transparent;border-radius:10px;min-width:44px;min-height:44px;font-size:18px}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:9px 10px;width:100%;min-height:42px}
 textarea{resize:vertical;line-height:1.4}
-pre.sum{white-space:pre-wrap;word-break:break-word;margin:0;font:13.5px/1.5 var(--body);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+pre.sum{white-space:pre-wrap;word-break:break-word;margin:0;font:14px/1.7 var(--body);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .opt{width:100%;text-align:left;border:1px solid var(--line2);background:transparent;border-radius:10px;padding:10px 12px;font-size:14.5px}
 .opt[aria-pressed="true"]{border-color:var(--accent);background:var(--soft);font-weight:600}
@@ -281,17 +281,17 @@ function insights(s){
   else if(sp<.25)out.push(CAT.think.raw+' took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). A start. Protecting it is the next step.');
   else out.push(CAT.think.raw+' took '+pct(sp)+'% of logged time ('+fmtDur(s.byCat.think)+'). That is well protected.');
   out.push('Operational work ('+CAT.fire.raw+', '+CAT.machine.raw+', '+CAT.admin.raw+') took '+pct(ops)+'%.');
-  if(s.byCat.think>0&&s.longThink<45)out.push('Your longest unbroken thinking block was '+fmtDur(s.longThink)+'. Deep thinking usually needs 45 to 90 minutes.');
+  if(s.byCat.think>0&&s.longThink<45)out.push('My longest unbroken thinking block was '+fmtDur(s.longThink)+'. Deep thinking usually needs 45 to 90 minutes.');
   var fh=-1,fm=0,th=-1,tm=0;
   s.hour.forEach(function(x,h){if(x.f>fm){fm=x.f;fh=h}if(x.s>tm){tm=x.s;th=h}});
   if(fh>=0&&fm>=30)out.push(CAT.fire.raw+' peaks around '+pad(fh)+':00.');
-  if(th>=0&&tm>=20)out.push('Most of your thinking time lands around '+pad(th)+':00.');
-  if(s.switches>=1)out.push('You changed activity about '+Math.round(s.switches)+' times a day.');
-  if(s.tagged>=180)out.push(pct(s.deleg/s.tagged)+'% of the time you tagged was work that could be delegated.');
+  if(th>=0&&tm>=20)out.push('Most of my thinking time lands around '+pad(th)+':00.');
+  if(s.switches>=1)out.push('I changed activity about '+Math.round(s.switches)+' times a day.');
+  if(s.tagged>=180)out.push(pct(s.deleg/s.tagged)+'% of the time I tagged was work that could be delegated.');
   var best=null,worst=null;
   CATS.forEach(function(c){var x=s.en[c.id];if(x.n<3)return;var a=x.sum/x.n;
     if(!best||a>best.a)best={c:c,a:a};if(!worst||a<worst.a)worst={c:c,a:a}});
-  if(best&&worst&&best.a>worst.a)out.push(best.c.raw+' gives you the most energy. '+worst.c.raw+' drains you most.');
+  if(best&&worst&&best.a>worst.a)out.push(best.c.raw+' gives me the most energy. '+worst.c.raw+' drains me most.');
   return out.slice(0,7);
 }
 
@@ -499,18 +499,21 @@ function summaryText(){
     if(Date.now()<ready)return 'Your 4-week summary appears once you have been logging for 4 weeks, from '+fmtDay(ready)+'.';
   }
   var t=[];
-  t.push('For my next coaching session');
+  t.push('For my next coaching session');t.push('');
   var d=(S.discuss||'').trim();
   if(d){t.push('One thing I want to discuss: '+d);t.push('')}
-  t.push('My Time. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));
-  t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');
-  t.push('Mix: '+CATS.map(function(c){return c.raw+' '+pct(s.byCat[c.id]/s.total)+'%'}).join(', ')+'.');
+  t.push('My Time. '+RANGE_LABEL[ui.range]+' ('+fmtDay(b[0])+' to '+fmtDay(addDays(b[1],-1))+')'+(isDemo?' [includes example data]':''));t.push('');
+  t.push('Logged: '+fmtDur(s.total)+' across '+s.count+' blocks.');t.push('');
+  t.push('Where my time went:');
+  CATS.slice().sort(function(x,y){return s.byCat[y.id]-s.byCat[x.id]}).forEach(function(c){if(s.byCat[c.id]>0)t.push('- '+c.raw+': '+pct(s.byCat[c.id]/s.total)+'%')});
+  t.push('');
   t.push(CAT.think.raw+': '+pct(s.byCat.think/s.total)+'% ('+fmtDur(s.byCat.think)+'). Longest unbroken block: '+(s.longThink?fmtDur(s.longThink):'none')+'.');
   var tw=weeklyData(6).filter(function(w){return w.ok});
   if(tw.length>=2)t.push(CAT.think.raw+' share by week, oldest to newest: '+tw.map(function(w){return pct(w.s.byCat.think/w.total)+'%'+(w.partial?' (so far)':'')}).join(', ')+'.');
   if(s.tagged>=60)t.push('Of tagged time, '+pct(s.deleg/s.tagged)+'% could be delegated.');
-  t.push('');t.push('What I notice:');
-  insights(s).forEach(function(i){t.push('- '+i)});
+  t.push('');t.push('What I notice:');t.push('');
+  insights(s).forEach(function(i){t.push('- '+i);t.push('')});
+  t.pop();
   var x=curExp(weekStart(b[0]));
   if(x){
     var wk=stats(entriesIn(weekStart(b[0]),addDays(weekStart(b[0]),7)));
