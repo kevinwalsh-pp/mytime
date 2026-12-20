@@ -22,8 +22,8 @@ Open it from the home-screen icon from then on.
 
 ## Things to know
 - Data stays on that phone, inside that installed app. Nothing is sent anywhere.
-- On iPhone, the Safari tab and the home-screen app keep separate data. Anything logged in the tab before installing will not appear in the app. Use Share > Copy backup, then Restore, to move it.
+- On iPhone, the Safari tab and the home-screen app keep separate data. Anything logged in the tab before installing will not appear in the app. Use the gear (Settings) > Copy backup, then Restore, to move it.
 - First open shows a week of example data with a banner. Tap Clear to start fresh.
-- Ask him to copy a backup from Share about once a week.
+- Ask him to copy a backup from Settings (the gear, top right) about once a week.
 - To push an update: change VERSION at the top of sw.js (for example wmtg-v2), redeploy, and installed copies refresh on their next open with a connection.
 - Reminders are not part of a web app. Set a recurring phone calendar alert (for example 11:00 and 15:00 on weekdays).
