@@ -164,12 +164,6 @@ function applyLabels(){
     c.name=esc(c.raw);c.hint=esc(c.rawHint);
   });
 }
-var EXPS=[
-  'Two protected 45-minute thinking blocks, booked in the calendar',
-  'First hour of the day for strategy, before Slack and email',
-  'Hand one recurring operational task to a direct report',
-  'Decline or delegate three meetings I do not need to be in'
-];
 var LENS=[15,30,45,60,90];
 
 /* ---------- Helpers ---------- */
@@ -187,7 +181,7 @@ var fmtDay=function(t){return new Date(t).toLocaleDateString(undefined,{weekday:
 
 /* ---------- State ---------- */
 var KEY='wmtg.v1',storageOK=true;
-function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0,labels:{},discuss:''}}
+function blank(){return {v:1,entries:[],experiments:[],seeded:false,lastMins:30,lastBackup:0,labels:{},discuss:'',practices:[]}}
 function loadState(){
   try{
     localStorage.setItem(KEY+'.t','1');localStorage.removeItem(KEY+'.t');
@@ -234,7 +228,7 @@ if(!S.seeded){S.entries=S.entries.concat(demo());S.seeded=true;save()}
 applyLabels();
 
 var hot=window.claude&&window.claude.hot;
-var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,expPick:0,confirm:null,msg:'',lmsg:'',backupText:''};
+var ui={tab:'log',day:startOfDay(Date.now()),range:'week',editId:null,justId:null,pending:null,repJust:false,confirm:null,msg:'',lmsg:'',backupText:''};
 
 /* ---------- Data access ---------- */
 function entriesIn(a,b){return S.entries.filter(function(e){return e.start>=a&&e.start<b}).sort(function(x,y){return x.start-y.start})}
@@ -317,7 +311,7 @@ function viewLog(){
   var nudge=last?'Last logged at '+fmtTime(last)+', '+fmtDur(Math.max(0,(now-last)/60000))+' ago.':'Nothing logged yet today.';
   var j=S.entries.find(function(e){return e.id===ui.justId});
   var s=stats(es);
-  var h='<section class="card"><h2>What did the last block go to?</h2><p class="lead">'+nudge+'</p>';
+  var h=pendingCard()+practiceLogCard()+'<section class="card"><h2>What did the last block go to?</h2><p class="lead">'+nudge+'</p>';
   h+='<div class="field"><span class="lab">Block length'+(j?' (also fixes the entry you just logged)':'')+'</span><div class="chips">'+
      LENS.map(function(m){return '<button class="chip" data-act="len" data-v="'+m+'" aria-pressed="'+((j?j.mins:S.lastMins)===m)+'">'+m+' min</button>'}).join('')+'</div></div>';
   h+='<div class="grid" style="margin-top:14px">'+CATS.map(function(c){
@@ -386,28 +380,93 @@ function hoursChart(s){
     '<div class="legend"><span><span class="dot" style="--c:var(--c-think)"></span>'+CAT.think.name+'</span><span><span class="dot" style="--c:var(--c-fire)"></span>'+CAT.fire.name+'</span><span><span class="dot" style="--c:var(--other)"></span>Everything else</span></div>';
 }
 
-function experimentCard(){
-  var ws=weekStart(Date.now()),x=curExp(ws),h='<section class="card"><h2>This week\'s experiment</h2>';
-  var prev=curExp(addDays(ws,-7));
-  if(x){
-    var wk=stats(entriesIn(ws,addDays(ws,7))),got=wk.byCat.think,p=Math.min(100,got/x.target*100);
-    h+='<p style="margin:0 0 6px;font-weight:600">'+esc(x.text)+'</p>'+
-      '<div class="prog" role="img" aria-label="Thinking time against target"><i style="width:'+p+'%"></i></div>'+
-      '<p class="lead">'+fmtDur(got)+' of '+fmtDur(x.target)+' strategy time so far this week.</p>'+
-      '<div class="field"><label class="lab" for="exp-note">What helped, or got in the way?</label><textarea id="exp-note" rows="3">'+esc(x.note||'')+'</textarea></div>'+
-      '<div class="actions"><button class="ghost" data-act="changeexp">Change experiment</button></div>';
+/* ---------- Practice: one repeated action, agreed in coaching ---------- */
+function curPractice(){
+  if(!Array.isArray(S.practices))S.practices=[];
+  for(var i=S.practices.length-1;i>=0;i--)if(!S.practices[i].ended)return S.practices[i];
+  return null;
+}
+function cleanPart(v,re){
+  v=(typeof v==='string'?v:'').replace(/\s+/g,' ').trim().replace(re,'').replace(/[.,;:]+$/,'').trim();
+  return v.slice(0,160);
+}
+function parsePractice(str){
+  str=String(str||'').trim();
+  var i=str.indexOf('#'),q=i>=0?str.slice(i+1):str;
+  if(!/^practice(&|$)/.test(q))return null;
+  var p=new URLSearchParams(q.replace(/^practice&?/,''));
+  var when=cleanPart(p.get('when'),/^when\s+/i),will=cleanPart(p.get('will'),/^i\s+will\s+/i);
+  if(!will)return null;
+  var on=p.get('on'),t=(on&&/^\d{4}-\d{2}-\d{2}$/.test(on))?new Date(on+'T12:00:00').getTime():Date.now();
+  if(isNaN(t))t=Date.now();
+  return {when:when,will:will,agreed:startOfDay(t),from:'coach'};
+}
+function practiceLine(p){return (p.when?'When '+p.when+', I will ':'I will ')+p.will+'.'}
+function startPractice(p){
+  var c=curPractice();if(c)c.ended=Date.now();
+  S.practices.push({id:uid(),when:p.when,will:p.will,agreed:p.agreed||startOfDay(Date.now()),from:p.from||'me',started:Date.now(),reps:[]});
+  save();
+}
+function practiceStats(p){
+  var end=p.ended||Date.now(),d0=startOfDay(p.started),today=startOfDay(Date.now());
+  var days=Math.round((startOfDay(end)-d0)/864e5)+1,repDays={},todayN=0;
+  p.reps.forEach(function(t){repDays[startOfDay(t)]=1;if(startOfDay(t)===today)todayN++});
+  // strategy time on days with and without the practice (complete days with real logging only)
+  var w=[],wo=[];
+  for(var d=d0;d<Math.min(startOfDay(end)+1,today);d=addDays(d,1)){
+    var es=entriesIn(d,addDays(d,1)).filter(function(e){return !e.demo});
+    if(!es.length)continue;
+    var th=0;es.forEach(function(e){if(e.cat==='think')th+=e.mins});
+    (repDays[d]?w:wo).push(th);
+  }
+  var avg=function(a){var t=0;a.forEach(function(x){t+=x});return t/a.length};
+  return {reps:p.reps.length,days:days,repDays:Object.keys(repDays).length,today:todayN,
+    cmp:(w.length>=3&&wo.length>=3)?{w:avg(w),wo:avg(wo)}:null};
+}
+function practiceSource(p){return (p.from==='coach'?'Agreed in coaching, ':'Set by me, ')+fmtDay(p.agreed)}
+function isStandalone(){try{return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}}
+function pendingCard(){
+  var p=ui.pending;if(!p)return '';
+  var c=curPractice(),h='<section class="card" style="border:2px solid var(--accent)"><h2>New practice from your coaching session</h2>'+
+    '<p style="margin:0 0 6px;font-weight:600">'+esc(practiceLine(p))+'</p><p class="lead">'+esc(practiceSource(p))+'</p>';
+  if(c)h+='<p class="lead" style="margin-top:8px">This replaces your current practice ('+c.reps.length+' rep'+(c.reps.length===1?'':'s')+'). It stays in your history.</p>';
+  h+='<div class="actions"><button class="primary" data-act="acceptprac">Start this practice</button><button class="ghost" data-act="dismissprac">Not now</button></div>';
+  if(!isStandalone()&&ui.pendingLink)h+='<p class="lead" style="margin-top:12px">Use My Time from your home screen? Copy this, open the app, and paste it under Patterns, My practice.</p>'+
+    '<div class="actions"><button class="ghost" data-act="copypend" id="copypend">Copy practice</button></div>';
+  return h+'</section>';
+}
+function practiceLogCard(){
+  var p=curPractice();if(!p)return '';
+  var st=practiceStats(p);
+  return '<section class="card" style="border-left:6px solid var(--accent)"><h3>My practice</h3>'+
+    '<p style="margin:0 0 4px;font-weight:600">'+esc(practiceLine(p))+'</p>'+
+    '<div class="actions" style="align-items:center;flex-wrap:wrap"><button class="primary" data-act="rep">Did it</button>'+
+    '<span class="lead" role="status">'+(st.reps?'Rep '+st.reps+(st.today?' · '+st.today+' today':''):'No reps yet')+'</span>'+
+    (ui.repJust?'<button class="ghost" data-act="unrep" style="margin-left:auto">Undo</button>':'')+'</div></section>';
+}
+function practiceCard(){
+  var p=curPractice(),h='<section class="card"><h2>My practice</h2>';
+  if(p){
+    var st=practiceStats(p);
+    h+='<p style="margin:0 0 6px;font-weight:600">'+esc(practiceLine(p))+'</p><p class="lead">'+esc(practiceSource(p))+'</p>'+
+      '<div class="tiles" style="margin-top:12px"><div class="tile"><span class="big">'+st.reps+'</span><small>Reps so far</small></div>'+
+      '<div class="tile"><span class="big">'+st.repDays+' of '+st.days+'</span><small>Days I did it</small></div></div>';
+    if(st.cmp)h+='<p class="lead" style="margin-top:12px">On days I did it, '+esc(CAT.think.raw.toLowerCase())+' averaged '+fmtDur(st.cmp.w)+'. On other logged days, '+fmtDur(st.cmp.wo)+'.</p>';
+    else h+='<p class="lead" style="margin-top:12px">After a few days with and without it, this shows whether the practice changes your '+esc(CAT.think.raw.toLowerCase())+' time.</p>';
+    h+='<div class="actions"><button class="ghost" data-act="endprac">'+(ui.confirm==='endprac'?'Tap again to end it':'End this practice')+'</button></div>';
   }else{
-    h+='<p class="lead">Pick one small change to try. Next week this page shows whether it moved the numbers.</p><div class="list" style="margin-top:10px">'+
-      EXPS.map(function(t,i){return '<button class="opt" data-act="pickexp" data-v="'+i+'" aria-pressed="'+(ui.expPick===i)+'">'+t+'</button>'}).join('')+'</div>'+
-      '<div class="field"><label class="lab" for="exp-custom">Or write your own</label><input id="exp-custom" type="text" maxlength="140" placeholder="One sentence"></div>'+
-      '<div class="field"><label class="lab" for="exp-target">Target strategy time this week</label><select id="exp-target">'+[60,90,120,180,240].map(function(m){return '<option value="'+m+'"'+(m===90?' selected':'')+'>'+fmtDur(m)+'</option>'}).join('')+'</select></div>'+
-      '<div class="actions"><button class="primary" data-act="setexp">Start this experiment</button></div>';
+    h+='<p class="lead">Your practice will come from your next coaching session: one small action, repeated until it sticks.</p>';
   }
-  if(prev){
-    var ps=stats(entriesIn(addDays(ws,-7),ws)),hit=ps.byCat.think>=prev.target;
-    h+='<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3>Last week</h3><p style="margin:0">'+esc(prev.text)+'</p><p class="lead">'+
-      fmtDur(ps.byCat.think)+' of '+fmtDur(prev.target)+' target. '+(hit?'Target met.':'Target missed.')+(prev.note?' Note: '+esc(prev.note):'')+'</p>';
-  }
+  h+='<div class="field"><label class="lab" for="prac-paste">Paste a practice link from your coach</label><input id="prac-paste" type="text" placeholder="Paste the link here" autocomplete="off"></div>'+
+    '<div class="actions"><button class="ghost" data-act="pasteprac">Add practice</button></div>'+
+    (ui.pmsg?'<p class="lead" style="margin-top:8px" role="status">'+esc(ui.pmsg)+'</p>':'');
+  if(!p)h+='<details style="margin-top:12px"><summary class="lab">Or set your own for now</summary>'+
+    '<div class="field"><label class="lab" for="prac-when">When…</label><input id="prac-when" type="text" maxlength="160" placeholder="I open my laptop in the morning"></div>'+
+    '<div class="field"><label class="lab" for="prac-will">I will…</label><input id="prac-will" type="text" maxlength="160" placeholder="block 45 minutes before checking email"></div>'+
+    '<div class="actions"><button class="primary" data-act="ownprac">Start practice</button></div></details>';
+  var past=(S.practices||[]).filter(function(x){return x.ended}).slice(-5).reverse();
+  if(past.length)h+='<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3>Earlier practices</h3>'+past.map(function(x){
+    return '<p style="margin:0 0 8px">'+esc(practiceLine(x))+'<br><span class="lead">'+x.reps.length+' reps, '+fmtDay(x.started)+' to '+fmtDay(x.ended)+'</span></p>'}).join('');
   return h+'</section>';
 }
 
@@ -469,7 +528,7 @@ function trendCard(){
 function viewPatterns(){
   var b=rangeBounds(ui.range),es=entriesIn(b[0],b[1]),s=stats(es);
   var h='<section class="card"><div class="chips">'+['week','last','four'].map(function(r){return '<button class="chip" data-act="range" data-v="'+r+'" aria-pressed="'+(ui.range===r)+'">'+RANGE_LABEL[r]+'</button>'}).join('')+'</div></section>';
-  if(!s.total){return h+'<section class="card"><p class="lead">Nothing logged in this period yet.</p></section>'+trendCard()+experimentCard()}
+  if(!s.total){return h+'<section class="card"><p class="lead">Nothing logged in this period yet.</p></section>'+trendCard()+practiceCard()}
   h+='<div class="tiles">'+
     '<div class="tile think"><span class="big">'+pct(s.byCat.think/s.total)+'%</span><small>'+CAT.think.name+' ('+fmtDur(s.byCat.think)+')</small></div>'+
     '<div class="tile"><span class="big">'+fmtDur(s.total)+'</span><small>Logged across '+s.count+' blocks</small></div>'+
@@ -486,7 +545,7 @@ function viewPatterns(){
     return '<div class="erow"><span><span class="dot" style="--c:'+c.v+'"></span>'+c.name+'</span><span class="pill">'+w+'</span></div>';
   }).join('');
   if(rows)h+='<section class="card"><h2>Energy</h2>'+rows+'</section>';
-  if(ui.range==='week')h+=experimentCard();
+  h+=practiceCard();
   return h;
 }
 
@@ -514,6 +573,13 @@ function summaryText(){
   t.push('');t.push('What I notice:');t.push('');
   insights(s).forEach(function(i){t.push('- '+i);t.push('')});
   t.pop();
+  var pr=curPractice();
+  if(pr){
+    var ps=practiceStats(pr);
+    t.push('');t.push('My practice ('+practiceSource(pr).replace(/^A/,'a').replace(/^S/,'s')+'): '+practiceLine(pr));
+    t.push('Reps: '+ps.reps+', on '+ps.repDays+' of '+ps.days+' day'+(ps.days===1?'':'s')+'.');
+    if(ps.cmp)t.push('On days I did it, '+CAT.think.raw.toLowerCase()+' averaged '+fmtDur(ps.cmp.w)+'. On other logged days, '+fmtDur(ps.cmp.wo)+'.');
+  }
   var x=curExp(weekStart(b[0]));
   if(x){
     var wk=stats(entriesIn(weekStart(b[0]),addDays(weekStart(b[0]),7)));
@@ -611,6 +677,7 @@ function saveBackupFile(btn){
 }
 
 function act(a,d,btn){
+  if(a!=='rep'&&a!=='unrep')ui.repJust=false;
   var j,ws,x;
   switch(a){
     case 'settings':
@@ -636,14 +703,22 @@ function act(a,d,btn){
     case 'del':S.entries=S.entries.filter(function(e){return e.id!==ui.editId});ui.editId=null;save();render();break;
     case 'save':saveEdit();break;
     case 'range':ui.range=d.v;render();break;
-    case 'pickexp':ui.expPick=+d.v;var cu=document.getElementById('exp-custom');if(cu)cu.value='';render();break;
-    case 'setexp':
-      var custom=(document.getElementById('exp-custom').value||'').trim(),text=custom||EXPS[ui.expPick];
-      ws=weekStart(Date.now());
-      S.experiments=S.experiments.filter(function(e){return e.week!==ws});
-      S.experiments.push({week:ws,text:text,target:+document.getElementById('exp-target').value||90,note:''});
-      save();render();break;
-    case 'changeexp':ws=weekStart(Date.now());S.experiments=S.experiments.filter(function(e){return e.week!==ws});save();render();break;
+    case 'rep':var cp=curPractice();if(cp){cp.reps.push(Date.now());ui.repJust=true;save()}render();break;
+    case 'unrep':cp=curPractice();if(cp&&cp.reps.length)cp.reps.pop();ui.repJust=false;save();render();break;
+    case 'acceptprac':if(ui.pending){startPractice(ui.pending);ui.pending=null;ui.pendingLink='';ui.repJust=false}render();break;
+    case 'dismissprac':ui.pending=null;ui.pendingLink='';render();break;
+    case 'copypend':copyText(ui.pendingLink,btn,'Copied');break;
+    case 'pasteprac':
+      var pp=parsePractice(document.getElementById('prac-paste').value);
+      if(pp){ui.pending=pp;ui.pendingLink='';ui.pmsg='';ui.tab='log';window.scrollTo(0,0)}else ui.pmsg='That does not look like a practice link. Copy the whole link and paste it again.';
+      render();break;
+    case 'ownprac':
+      var ow=cleanPart(document.getElementById('prac-when').value,/^when\s+/i),wi=cleanPart(document.getElementById('prac-will').value,/^i\s+will\s+/i);
+      if(!wi){ui.pmsg='Add what you will do.';render();break}
+      startPractice({when:ow,will:wi,from:'me'});ui.pmsg='';render();break;
+    case 'endprac':
+      if(ui.confirm!=='endprac'){ui.confirm='endprac';render();break}
+      cp=curPractice();if(cp)cp.ended=Date.now();ui.confirm=null;ui.repJust=false;save();render();break;
     case 'savelabels':
       S.labels={};
       CATS.forEach(function(c){
@@ -686,7 +761,7 @@ function doRestore(){
     var ok=o.entries.filter(function(e){return e&&typeof e.start==='number'&&typeof e.mins==='number'&&CAT[e.cat]}).map(function(e){
       return {id:e.id||uid(),start:e.start,mins:e.mins,cat:e.cat,mine:e.mine||null,energy:(e.energy===undefined?null:e.energy),demo:e.demo||undefined};
     });
-    S=Object.assign(blank(),o,{entries:ok,seeded:true,experiments:Array.isArray(o.experiments)?o.experiments:[],labels:(o.labels&&typeof o.labels==='object')?o.labels:{}});
+    S=Object.assign(blank(),o,{entries:ok,seeded:true,experiments:Array.isArray(o.experiments)?o.experiments:[],practices:Array.isArray(o.practices)?o.practices.filter(function(x){return x&&typeof x.will==='string'&&Array.isArray(x.reps)}):[],labels:(o.labels&&typeof o.labels==='object')?o.labels:{}});
     applyLabels();save();ui.msg='Restored '+ok.length+' blocks.';
   }catch(e){ui.msg='That does not look like a backup. Copy it again and paste the whole thing.'}
   render();
@@ -704,18 +779,22 @@ document.addEventListener('change',function(ev){
   }
 });
 document.addEventListener('input',function(ev){
-  if(ev.target.id==='exp-note'){
-    var x=curExp(weekStart(Date.now()));if(x){x.note=ev.target.value;save()}
-  }
   if(ev.target.id==='discuss'){
     S.discuss=ev.target.value;save();
     var sum=document.getElementById('sum');if(sum)sum.textContent=summaryText();
   }
-  if(ev.target.id==='exp-custom'&&ev.target.value)ui.expPick=-1;
 });
 
+function readPracticeLink(){
+  var p=parsePractice(location.hash);if(!p)return false;
+  ui.pending=p;ui.pendingLink=location.href;ui.tab='log';
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  return true;
+}
+window.addEventListener('hashchange',function(){if(readPracticeLink())render()});
 function start(d){
   if(d&&d.tab){ui.tab=d.tab;ui.day=d.day||ui.day;ui.range=d.range||ui.range}
+  readPracticeLink();
   render();
 }
 if(hot&&hot.ready)hot.ready(start);else start((hot&&hot.data)||{});

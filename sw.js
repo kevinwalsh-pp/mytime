@@ -1,5 +1,5 @@
 /* Offline support. To push an update to installed copies, change VERSION and redeploy. */
-const VERSION = 'wmtg-v9';
+const VERSION = 'wmtg-v10';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -17,6 +17,9 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   if (req.mode === 'navigate') {
+    // Only the app itself is kept for offline use; other pages (such as coach.html) load normally.
+    const path = new URL(req.url).pathname;
+    if (!path.endsWith('/') && !path.endsWith('/index.html')) return;
     // Pages: try the network first so updates arrive, fall back to the saved copy offline.
     // no-cache makes the browser check with the server instead of reusing its own short-term copy.
     e.respondWith(

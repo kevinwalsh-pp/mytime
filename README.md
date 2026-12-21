@@ -27,3 +27,10 @@ Open it from the home-screen icon from then on.
 - Ask him to copy a backup from Settings (the gear, top right) about once a week.
 - To push an update: change VERSION at the top of sw.js (for example wmtg-v2), redeploy, and installed copies refresh on their next open with a connection.
 - Reminders are not part of a web app. Set a recurring phone calendar alert (for example 11:00 and 15:00 on weekdays).
+
+## Coaching practice (coach.html)
+- After a session, open time.pivotalpresence.com/coach, type the agreed "When… / I will…" practice, and copy the message to send.
+- The client taps the link and confirms. The practice appears at the top of the Log tab with a "Did it" button that counts reps.
+- One practice at a time: a new link replaces the current one, which moves to "Earlier practices" on the Patterns tab.
+- The practice, rep count and the strategy-time comparison are added to the coaching summary on the Share tab.
+- iPhone: links open in Safari, not the home-screen app. The client taps Copy practice, opens My Time, and pastes it under Patterns > My practice.
