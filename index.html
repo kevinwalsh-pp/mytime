@@ -514,7 +514,7 @@ function trendCard(){
   var first=have[0],last=have[have.length-1],fv=Math.round(first.s.byCat.think/first.total*100),lv=Math.round(last.s.byCat.think/last.total*100);
   h+='<h3>'+CAT.think.name+' as a share of logged time, by week</h3>'+
     '<svg class="trend" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(CAT.think.raw)+' share by week, from '+fv+'% to '+lv+'%">'+g+'</svg>'+
-    '<p class="lead" style="margin-top:4px">'+(tp?'Dashed line: this week\'s experiment target, shown as a share of a typical logged week. ':'')+'The hollow point is this week so far. Weeks with under 2 hours logged are left out.</p>';
+    '<p class="lead" style="margin-top:4px">'+(tp?'Dashed line: this week\'s experiment target, shown as a share of a typical logged week. ':'')+'The open circle is this week so far, so it will still change. Weeks with less than 2 hours logged aren\'t shown.</p>';
   // stacked bars: weekly mix
   var order=['admin','machine','people','upward','fire','think'],BH=130;
   h+='<h3 style="margin-top:18px">How the mix shifts, by week</h3><div class="wbars" role="img" aria-label="Weekly mix of time by category">'+wk.map(function(w,idx){
